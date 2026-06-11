@@ -18,7 +18,14 @@ add_library(core INTERFACE ${SRC}/)
 target_link_libraries(core INTERFACE utility)
 target_include_directories(core INTERFACE ${SRC_DIR})
 
-add_executable(test ${CMAKE_CURRENT_LIST_DIR}/examples/struct_of_arrays.cpp)
-target_link_libraries(test PUBLIC core)
+set(EXAMPLE_DIR ${CMAKE_CURRENT_LIST_DIR}/examples)
+macro(add_example NAME)
 
-target_compile_options(test PRIVATE -Wall -Wextra -freflection)
+  add_executable(${NAME} ${EXAMPLE_DIR}/${NAME}.cpp)
+  target_link_libraries(${NAME} PUBLIC core)
+
+  target_compile_options(${NAME} PRIVATE -Wall -Wextra -freflection)
+endmacro()
+
+add_example(struct_of_arrays)
+add_example(universal_formatter)
