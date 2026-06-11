@@ -1,4 +1,5 @@
 #include "universal_formatter.hpp"
+#include "utility.hpp"
 #include <print>
 #include <meta>
 
@@ -12,7 +13,15 @@ template <> struct std::formatter<X> : universal_formatter { };
 template <> struct std::formatter<Y> : universal_formatter { };
 template <> struct std::formatter<Z> : universal_formatter { };
 
+constexpr static inline struct Debug{} debug;
+
+template<class T> requires annotated<T, debug>
+struct std::formatter<T> : universal_formatter { };
+
+struct [[=debug]] A : public B, public Z {};
+static_assert(annotated<A, debug>);
 
 int main() {
     std::println("{}", Z());
+    std::println("{}", A{});
 }

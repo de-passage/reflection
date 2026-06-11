@@ -29,3 +29,4 @@ endmacro()
 
 add_example(struct_of_arrays)
 add_example(universal_formatter)
+add_example(annotations)
