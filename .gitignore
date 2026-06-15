@@ -32,5 +32,9 @@
 *.out
 *.app
 
+# Project artifacts
 build*/
 .vim/
+
+# Core dumps
+core
