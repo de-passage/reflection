@@ -1,13 +1,18 @@
+#include "is_template_instance.hpp"
+#include <bitset>
 #include <cassert>
+#include <charconv>
+#include <cmath>
 #include <cstdint>
+#include <format>
 #include <limits>
 #include <meta>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility.hpp>
 #include <vector>
-#include <charconv>
 
 struct jsonable {
   std::string text;
@@ -18,8 +23,9 @@ struct jsonable {
   } nested;
 };
 
-template <typename T> constexpr std::string_view parse_to(std::string_view str, T& out) {
-  auto from = [&str] (auto ptr) {
+template <typename T>
+constexpr std::string_view parse_to(std::string_view str, T &out) {
+  auto from = [&str](auto ptr) {
     if constexpr (std::is_integral_v<decltype(ptr)>) {
       return std::string_view{str.begin() + ptr};
     } else {
@@ -49,33 +55,49 @@ template <typename T> constexpr std::string_view parse_to(std::string_view str, 
 
   // Numbers
   if constexpr (std::is_integral_v<T>) {
+    consume_spaces();
     if constexpr (std::is_signed_v<T>) {
       std::intmax_t parsed;
       auto [ptr, ec] = std::from_chars(str.begin(), str.end(), parsed);
       if (ec != std::errc()) {
         throw std::runtime_error("Invalid value, expected signed integer");
       }
-      if (parsed > std::numeric_limits<T>::max() || parsed < std::numeric_limits<T>::min()) {
+      if (parsed > std::numeric_limits<T>::max() ||
+          parsed < std::numeric_limits<T>::min()) {
         throw std::runtime_error("Invalid value, out of range");
       }
       out = parsed;
       return from(ptr);
     } else {
-      std::uintmax_t out;
-      auto [ptr, ec] = std::from_chars(str.begin(), str.end(), out);
+      std::uintmax_t parsed;
+      auto [ptr, ec] = std::from_chars(str.begin(), str.end(), parsed);
       if (ec != std::errc()) {
         throw std::runtime_error("Invalid value, expected unsigned integer");
       }
-      if (out > std::numeric_limits<T>::max()) {
+      if (parsed > std::numeric_limits<T>::max()) {
         throw std::runtime_error("Invalid value, out of range");
       }
-      out = static_cast<T>(out);
+      out = static_cast<T>(parsed);
       return {ptr, str.end()};
     }
   }
+  if constexpr (std::is_floating_point_v<T>) {
+    long double parsed;
+    auto [ptr, ec] = std::from_chars(str.begin(), str.end(), parsed);
+    if (ec != std::errc()) {
+      throw std::runtime_error("Invalid value, expected floating point number");
+    }
+    if (parsed > std::numeric_limits<T>::max() ||
+        parsed < std::numeric_limits<T>::lowest()) {
+      throw std::runtime_error("Invalid value, out of range");
+    }
+    out = static_cast<T>(parsed);
+    return {ptr, str.end()};
+  }
 
   // Strings
-  template for (constexpr auto type : define_static_array(std::vector{^^std::string, ^^std::string_view})) {
+  template for (constexpr auto type : define_static_array(
+                    std::vector{^^std::string, ^^std::string_view})) {
     if constexpr (remove_cvref(^^T) == type) {
       consume_spaces();
       if (str.empty() || str[0] != '"') {
@@ -91,19 +113,54 @@ template <typename T> constexpr std::string_view parse_to(std::string_view str, 
         if (str[pos - 1] != '\\') {
           out = std::string_view{str.begin(), str.begin() + pos};
         }
-        return from(pos+1);
+        return from(pos + 1);
       }
     }
   }
 
+  // Arrays
+  if constexpr (dpsg::is_template_instance_v<T, std::vector>) {
+    consume_spaces();
+    if (str.empty() || str[0] != '[') {
+      throw std::runtime_error("Unexpected character, wanted [");
+    }
+    str = str.substr(1);
+    bool first = true;
 
+    while (true) {
+      consume_spaces();
+      if (str.empty()) {
+        throw std::runtime_error("Unexpected end of stream");
+      }
 
-  throw "Unhandled type";
+      if (str[0] == ']') {
+        return str;
+      } else if (str[0] == ',') {
+        if (first) {
+          throw std::runtime_error("Unexpected character ,");
+        }
+        consume_spaces();
+      }
+
+      typename T::value_type parsed;
+      str = parse_to(str, parsed);
+      out.emplace_back(std::move(parsed));
+    }
+  }
+
+  throw std::runtime_error(
+      std::format("Unhandled type {}", display_string_of(^^T)));
 }
+
+static_assert(dpsg::template_instance_of<std::vector<int>, std::vector>);
 
 struct auto_parser {
   std::string_view view;
-  template <class T> constexpr operator T() const { T out; parse_to<T>(view, out); return out; }
+  template <class T> constexpr operator T() const {
+    T out;
+    parse_to<T>(view, out);
+    return out;
+  }
 };
 
 constexpr auto_parser parse(std::string_view str) { return auto_parser{str}; }
@@ -117,17 +174,25 @@ int main() {
   bool b = parse(boolean);
   assert(b);
 
-  const char *string = "\"Hello, World!\"";
+  const char *string = "\"Hello, World!\"leftover";
   std::string str = parse(string);
   assert(str == "Hello, World!");
 
-  const char *with_extra = "  \"Hello\"32-1";
+  const char *with_extra = "  \"Hello\"32-1.432";
   auto strv = parse_to(with_extra, str);
-  assert(strv == "32-1");
-  strv = parse_to(with_extra, x);
-  assert(strv == "-1");
-  // x = parse(strv);
-  // assert(x == -1);
+  assert(strv == "32-1.432");
+  strv = parse_to(strv, x);
+  assert(strv == "-1.432");
+  double d;
+  strv = parse_to(strv, d);
+  assert(std::fabs(d - -1.432) < std::numeric_limits<double>::epsilon());
+
+  const char *array = "[ 1, 2, 3 ]";
+  std::vector<int> v = parse(array);
+  assert(v.size() == 3);
+  for (size_t i = 0; i < 3; ++i) {
+    assert(v[i] == (int)(i + 1));
+  }
   /*
   const unsigned char text[] = {
 #embed "example.json"
