@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+target="${1}"
+
+inotifywait -e close_write,moved_to,create -m build |
+while read -r directory events filename; do
+  if [ "$filename" = "${target}" ]; then
+    ./build/"${target}" || true
+  fi
+done
+
