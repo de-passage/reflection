@@ -139,6 +139,7 @@ constexpr std::string_view parse_to(std::string_view str, T &out) {
         if (first) {
           throw std::runtime_error("Unexpected character ,");
         }
+        str = str.substr(1);
         consume_spaces();
       }
 
