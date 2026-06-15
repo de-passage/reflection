@@ -1,0 +1,8 @@
+{
+  "integers": [ 1, 2, 3 ],
+  "text": "Hello, World!",
+  "nested": {
+    "floating": 3.14159,
+    "boolean": true
+  }
+}

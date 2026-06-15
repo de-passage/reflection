@@ -15,7 +15,7 @@ template <> struct std::formatter<Z> : universal_formatter { };
 
 constexpr static inline struct Debug{} debug;
 
-template<class T> requires annotated<T, debug>
+template<annotated<debug> T>
 struct std::formatter<T> : universal_formatter { };
 
 struct [[=debug]] A : public B, public Z {};
