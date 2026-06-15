@@ -25,6 +25,9 @@ struct jsonable {
 
 template <typename T>
 constexpr std::string_view parse_to(std::string_view str, T &out) {
+  auto advance = [&str](size_t n = 1) {
+    str = str.substr(n);
+  };
   auto from = [&str](auto ptr) {
     if constexpr (std::is_integral_v<decltype(ptr)>) {
       return std::string_view{str.begin() + ptr};
@@ -43,6 +46,7 @@ constexpr std::string_view parse_to(std::string_view str, T &out) {
 
   // Booleans
   if constexpr (std::is_same_v<T, bool>) {
+    consume_spaces();
     if (str.substr(0, 4) == "true") {
       out = true;
       return from(+4);
@@ -82,6 +86,7 @@ constexpr std::string_view parse_to(std::string_view str, T &out) {
     }
   }
   if constexpr (std::is_floating_point_v<T>) {
+    consume_spaces();
     long double parsed;
     auto [ptr, ec] = std::from_chars(str.begin(), str.end(), parsed);
     if (ec != std::errc()) {
@@ -103,7 +108,7 @@ constexpr std::string_view parse_to(std::string_view str, T &out) {
       if (str.empty() || str[0] != '"') {
         throw std::runtime_error("Unexpected character, wanted \"");
       }
-      str = str.substr(1);
+      advance();
       std::remove_cvref_t<decltype(std::string::npos)> pos = 0;
       while (true) {
         pos = str.find_first_of('"', pos);
@@ -124,7 +129,7 @@ constexpr std::string_view parse_to(std::string_view str, T &out) {
     if (str.empty() || str[0] != '[') {
       throw std::runtime_error("Unexpected character, wanted [");
     }
-    str = str.substr(1);
+    advance();
     bool first = true;
 
     while (true) {
@@ -134,18 +139,76 @@ constexpr std::string_view parse_to(std::string_view str, T &out) {
       }
 
       if (str[0] == ']') {
-        return str;
+        return from(+1);
       } else if (str[0] == ',') {
         if (first) {
           throw std::runtime_error("Unexpected character ,");
         }
-        str = str.substr(1);
+        advance();
         consume_spaces();
       }
 
       typename T::value_type parsed;
       str = parse_to(str, parsed);
       out.emplace_back(std::move(parsed));
+      first = false;
+    }
+  }
+
+  // Substructure
+  if constexpr (std::is_class_v<T>) {
+    constexpr auto ctx = std::meta::access_context::current();
+    static constexpr auto members =
+        define_static_array(nonstatic_data_members_of(^^T, ctx));
+    auto member_set = std::bitset<members.size()>{};
+
+    consume_spaces();
+    if (str.empty() || str[0] != '{') {
+      throw std::runtime_error("Unexpected character, wanted {");
+    }
+    advance();
+    bool first = true;
+
+    while (true) {
+      consume_spaces();
+      if (str.empty()) {
+        throw std::runtime_error("Unexpected end of stream");
+      }
+
+      if (str[0] == '}') {
+        if (!member_set.all()) {
+          throw std::runtime_error("Missing fields");
+        }
+
+        return from(+1);
+
+      } else if (str[0] == ',') {
+        if (first) {
+          throw std::runtime_error("Unexpected character ,");
+        }
+        advance();
+      }
+      first = false;
+
+      std::string_view key;
+      str = parse_to(str, key);
+      consume_spaces();
+      if (str[0] != ':') {
+        throw std::runtime_error("Unexpected character, wanted :");
+      }
+      advance();
+
+      int x = 0;
+      template for (constexpr auto mem : members) {
+        if (identifier_of(mem) == key) {
+          if (member_set.test(x)) {
+            throw std::runtime_error(std::format("Duplicate member {}", key));
+          }
+          str = parse_to(str, out.[:mem:]);
+          member_set.set(x);
+        }
+        ++x;
+      }
     }
   }
 
@@ -194,13 +257,23 @@ int main() {
   for (size_t i = 0; i < 3; ++i) {
     assert(v[i] == (int)(i + 1));
   }
-  /*
-  const unsigned char text[] = {
+
+  const char *basic_struct = "{ \"key\": \"value\" }";
+  struct basic {
+    std::string key;
+  } basic = parse(basic_struct);
+
+  const char text[] = {
 #embed "example.json"
   };
 
-  jsonable json = parse_to<jsonable>(text);
+  jsonable json = parse(std::string_view{text});
 
   assert(json.text == "Hello, World!");
-  */
+  assert(json.integers.size() == 3);
+  for (size_t i = 0; i < 3; ++i) {
+    assert(json.integers[i] == (int)(i + 1));
+  }
+  assert(json.nested.boolean);
+  assert(json.nested.floating == 3.14159);
 }
