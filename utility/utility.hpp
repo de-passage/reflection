@@ -8,6 +8,7 @@ consteval std::meta::info member_of(std::meta::info source, std::string_view id)
       return f;
     }
   }
+  throw "No member matching this identifier";
 }
 
 // GCC 15 doesn't have has_annotation
