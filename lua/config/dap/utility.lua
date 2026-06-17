@@ -3,7 +3,7 @@ function M.find_executable()
   return coroutine.create(function(to_resume)
     local err = ""
     local result = ""
-    vim.fn.jobstart({ 'fd', '.', '-tx', '--no-ignore', '--hidden' }, {
+    vim.fn.jobstart({ 'find', '.', '-type', 'f', '-executable', '-not', '-path', '*/CMakeFiles/*', '-not', '-path', '*/.*/*' }, {
       cwd = require 'workspace'.directory,
       stdout_buffered = true,
       stderr_buffered = true,
