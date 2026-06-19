@@ -218,12 +218,16 @@ constexpr std::string_view parse_to(std::string_view str, T &out) {
 
 static_assert(dpsg::template_instance_of<std::vector<int>, std::vector>);
 
+template<class T>
+constexpr T parse(std::string_view str) {
+  T out;
+  parse_to<T>(str, out);
+  return out;
+ }
 struct auto_parser {
   std::string_view view;
   template <class T> constexpr operator T() const {
-    T out;
-    parse_to<T>(view, out);
-    return out;
+    return parse<T>(view);
   }
 };
 

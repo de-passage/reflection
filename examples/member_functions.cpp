@@ -7,12 +7,12 @@
 template <typename F, size_t Offset, typename Source>
 struct function_object : F {
   template <typename... Args> constexpr decltype(auto) operator()(Args &&... args) {
-    F::operator()(reinterpret_cast<Source *>(reinterpret_cast<char*>(this) - Offset),
+    return F::operator()(reinterpret_cast<Source *>(reinterpret_cast<char*>(this) - Offset),
                   std::forward<Args>(args)...);
   }
   template <typename... Args>
   constexpr decltype(auto) operator()(Args &&... args) const {
-    F::operator()(reinterpret_cast<const Source *>(reinterpret_cast<char*>(this) - Offset),
+    return F::operator()(reinterpret_cast<const Source *>(reinterpret_cast<char*>(this) - Offset),
                   std::forward<Args>(args)...);
   }
 };
@@ -78,7 +78,13 @@ constexpr auto set_both_then_print = [](auto* self, int x, std::string_view text
   self->print();
 };
 
-using print_test = attach_functions_t<test, ^^print, ^^set_a, ^^set_b, ^^set_both_then_print>;
+struct counter {
+  int x{0};
+
+  int operator()([[maybe_unused]]auto* self) { return x++; }
+} constexpr increment;
+
+using print_test = attach_functions_t<test, ^^print, ^^set_a, ^^set_b, ^^set_both_then_print, ^^increment>;
 
 int main() {
   print_test p;
@@ -86,4 +92,7 @@ int main() {
   p.set_both_then_print(42, "Hello World!");
 
   std::println("raw size: {}\tdecorated_size: {}", sizeof(test), sizeof(print_test));
+  std::println("counter: {}", p.increment());
+  std::println("counter: {}", p.increment());
+  std::println("counter: {}", p.increment());
 }
