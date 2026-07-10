@@ -1,4 +1,5 @@
 #include "utility.hpp"
+#include <bit>
 #include <meta>
 #include <print>
 #include <string>
@@ -9,28 +10,28 @@ struct function_object : F {
   template <typename... Args>
   constexpr decltype(auto) operator()(Args &&...args) & {
     return F::operator()(
-        *reinterpret_cast<Source *>(reinterpret_cast<char *>(this) - Offset),
+        *std::bit_cast<Source *>(std::bit_cast<char *>(this) - Offset),
         std::forward<Args>(args)...);
   }
   template <typename... Args>
   constexpr decltype(auto) operator()(Args &&...args) const & {
-    return F::operator()(*reinterpret_cast<const Source *>(
-                             reinterpret_cast<const char *>(this) - Offset),
+    return F::operator()(*std::bit_cast<const Source *>(
+                             std::bit_cast<const char *>(this) - Offset),
                          std::forward<Args>(args)...);
   }
 
   template <typename... Args>
   constexpr decltype(auto) operator()(Args &&...args) && {
     return F::operator()(
-        reinterpret_cast<Source &&>(*reinterpret_cast<Source *>(
-            reinterpret_cast<char *>(this) - Offset)),
+        std::bit_cast<Source &&>(*std::bit_cast<Source *>(
+            std::bit_cast<char *>(this) - Offset)),
         std::forward<Args>(args)...);
   }
   template <typename... Args>
   constexpr decltype(auto) operator()(Args &&...args) const && {
     return F::operator()(
-        reinterpret_cast<const Source &&>(*reinterpret_cast<const Source *>(
-            reinterpret_cast<const char *>(this) - Offset)),
+        std::bit_cast<const Source &&>(*std::bit_cast<const Source *>(
+            std::bit_cast<const char *>(this) - Offset)),
         std::forward<Args>(args)...);
   }
 };
@@ -88,7 +89,14 @@ struct test {
 };
 
 constexpr auto print = [](const auto &self) {
-  std::println("{} / {}", self.a, self.b);
+  if constexpr (has_member(remove_cvref(^^decltype(self)), "a")) {
+    std::print("A struct with an a: ");
+    std::println("{} / {}", self.a, self.b);
+  }
+  if constexpr (has_member(remove_cvref(^^decltype(self)), "x")) {
+    std::print("A struct with an x: ");
+    std::println("{}", self.x);
+  }
 };
 
 constexpr auto set_a = [](auto &self, int x) { self.a = x; };
@@ -111,6 +119,9 @@ struct counter {
 using print_test = attach_functions_t<test, ^^print, ^^set_a, ^^set_b,
                                       ^^set_both_then_print, ^^increment>;
 
+struct test2 { int x; };
+using other_print_test = attach_functions_t<test2, ^^print>;
+
 int main() {
   print_test p;
 
@@ -123,5 +134,9 @@ int main() {
   std::println("counter: {}", p.increment());
 
   const auto &p2 = p;
+  // p2.set_a(1); // This doesn't compile
   p2.print();
+
+  other_print_test t{24};
+  t.print();
 }

@@ -15,11 +15,12 @@ template <> struct std::formatter<Z> : universal_formatter { };
 
 constexpr static inline struct Debug{} debug;
 
-template<annotated<debug> T>
+template<annotated<Debug> T>
 struct std::formatter<T> : universal_formatter { };
 
 struct [[=debug]] A : public B, public Z {};
-static_assert(annotated<A, debug>);
+static_assert(has_annotation(^^A, ^^Debug));
+static_assert(annotated<A, Debug>);
 
 int main() {
     std::println("{}", Z());
