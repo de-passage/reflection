@@ -1,5 +1,5 @@
 return {
-  setup = function() 
+  setup = function()
     -- Set up lspconfig.
     ---WORKAROUND
     vim.api.nvim_create_autocmd({ 'BufEnter', 'BufAdd', 'BufNew', 'BufNewFile', 'BufWinEnter' }, {
@@ -84,7 +84,7 @@ return {
     local lsp_augroup = vim.api.nvim_create_augroup('LspAutocmds', {})
 
     if ok then
-      default_servers = vim.tbl_extend('force', default_servers, local_config.servers or {})
+      default_servers = vim.list_extend(default_servers, local_config.servers or {})
       extra_settings = vim.tbl_extend('force', extra_settings, local_config.extra_settings or {})
     end
 
