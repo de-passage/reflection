@@ -80,3 +80,11 @@ if vim.fn.has('wsl') == 1 then
 end
 
 pcall(require, 'config.local')
+
+local workspace_config = vim.fn.expand("$HOME/workspace/.config/nvim")
+local workspace_init = workspace_config .. "/init.lua"
+
+if vim.uv.fs_stat(workspace_init) then
+  vim.opt.runtimepath:prepend(workspace_config)
+  dofile(workspace_init)
+end
